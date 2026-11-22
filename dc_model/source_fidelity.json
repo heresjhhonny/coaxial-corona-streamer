@@ -1,0 +1,184 @@
+{
+  "algorithm": "SHA-256",
+  "matlab_sources": {
+    "coaxial2016/air_coefficients.m": {
+      "sha256": "aeaee59f0e6c4c8da8e8b3eb457e8e3d8992954ca0d92298e413f183980d9268",
+      "dc_case_kV": [
+        8,
+        11,
+        14
+      ]
+    },
+    "coaxial2016/reaction_rhs.m": {
+      "sha256": "b6a39d6f6f1d7971708527004e9796cd4aaabd4b52d4ac4fd48f3cbf8309aa50",
+      "dc_case_kV": [
+        8,
+        11,
+        14
+      ]
+    },
+    "continuation/11kV/fixed500_protocol_policy.m": {
+      "sha256": "3eabe0fd76795d62be1e9d5985cbf90646a42eab60132970956a94d29e25b648",
+      "dc_case_kV": [
+        11
+      ]
+    },
+    "continuation/11kV/fixed500_state_gate.m": {
+      "sha256": "074d637ce001274d77356316314dfea9f236667bdc737cd8f83c3ed85975ce1a",
+      "dc_case_kV": [
+        11
+      ]
+    },
+    "continuation/11kV/prepare_fixed500_handoff.m": {
+      "sha256": "3b46d367c6daf4e10420de44bb8baef1e6ccca4bf705ee2d45b3c52b8fcc3f1b",
+      "dc_case_kV": [
+        11
+      ]
+    },
+    "continuation/11kV/validate_fixed500_handoff.m": {
+      "sha256": "d31ec32a42c521e82ead2016323af9abc6b3329514b53a3d0aa5f581fffa7dad",
+      "dc_case_kV": [
+        11
+      ]
+    },
+    "continuation/8kV/prepare_projected_voltage_handoff.m": {
+      "sha256": "1dce0517bd7018a1760f98b6848105ec2fdddca2dcf0050db740845fea28282b",
+      "dc_case_kV": [
+        8
+      ]
+    },
+    "continuation/8kV/validate_projected_voltage_handoff.m": {
+      "sha256": "a32b70cb8a0f9c030702e875fd780155fa3eb2285a612d81757d444f86cc0a38",
+      "dc_case_kV": [
+        8
+      ]
+    },
+    "continuation/assess_iv_point.m": {
+      "sha256": "77c4db551f484ace2df226d3e0f70b37def740cc73ff77cabe577fb23dfe2aa6",
+      "dc_case_kV": [
+        8,
+        11
+      ]
+    },
+    "continuation/run_projected_dc_segment.m": {
+      "sha256": "d0a3d9045dcf8d7a076ed2dc528438705062056f2cf9546f59293a0f5c16a283",
+      "dc_case_kV": [
+        8,
+        11
+      ]
+    },
+    "continuation/write_projected_scalar_table17g.m": {
+      "sha256": "1a6b897c798c0b0b0450e66cd0901d1eb64ea30b98d398432e728e6f6dc97ccc",
+      "dc_case_kV": [
+        8,
+        11
+      ]
+    },
+    "direct14/assess_iv_point.m": {
+      "sha256": "c72c59bccd08ffb04b3097d4d17655a8895fa5545e35eaebe52325318cfb7e49",
+      "dc_case_kV": [
+        14
+      ]
+    },
+    "direct14/create_direct14_source.m": {
+      "sha256": "64d21813d4da8aa86ec317cbcbba7569246de0a1560bac4937776a9d53962b77",
+      "dc_case_kV": [
+        14
+      ]
+    },
+    "direct14/run_projected_dc_segment.m": {
+      "sha256": "8385dec17e019ceccbba626ec8d528e0131882a36dcfa1feadd796d30ec53e06",
+      "dc_case_kV": [
+        14
+      ]
+    },
+    "integrate_projected_iv.m": {
+      "sha256": "4f76ef7455921e6692f30664afbcd7ef8ae4882e4bb7a237a5dd7e6e6a46a3a1",
+      "dc_case_kV": [
+        8,
+        11,
+        14
+      ]
+    },
+    "project_iv_state.m": {
+      "sha256": "aea87c1f1278528bebaad89c74b99ac18852a73bb4f0b1b7d9cf9d9c17c0343b",
+      "dc_case_kV": [
+        8,
+        11,
+        14
+      ]
+    },
+    "radial1d/build_radial_model.m": {
+      "sha256": "5252f0b40728ed28dde8a269187b3f5f4c65df7ade9be74fc6d6bd450a5acb38",
+      "dc_case_kV": [
+        8,
+        11,
+        14
+      ]
+    },
+    "radial1d/radial_field.m": {
+      "sha256": "58c354ff1a10f574ac909556f66eba2f2b940396b9d122f911e2c6926f45bf67",
+      "dc_case_kV": [
+        8,
+        11,
+        14
+      ]
+    },
+    "radial1d/radial_initial.m": {
+      "sha256": "2ccaf9101a657b7238c641c246738aa7b12e9d92716099053e95a0be29f2055a",
+      "dc_case_kV": [
+        8,
+        11,
+        14
+      ]
+    },
+    "radial1d/radial_jacobian.m": {
+      "sha256": "5ab667c42782313570f758206d6aa20e606ec50ecf04b7148afbb5c0ad35e9a4",
+      "dc_case_kV": [
+        8,
+        11,
+        14
+      ]
+    },
+    "radial1d/radial_jacobian_exact.m": {
+      "sha256": "1a45574266f893e081d3ad13c0de39fdfb01ee90f15c17db67eb02eebc26963d",
+      "dc_case_kV": [
+        8,
+        11,
+        14
+      ]
+    },
+    "radial1d/radial_rhs.m": {
+      "sha256": "3ec6c0ee5149ed92deddc959aa6e43ca16ede11af55ae6bbba49a5536e526375",
+      "dc_case_kV": [
+        8,
+        11,
+        14
+      ]
+    },
+    "radial1d/radial_transport.m": {
+      "sha256": "85a392011903764a74d9a2bb5937690b67ca4fa6a09eca1dd868b31ea76f1307",
+      "dc_case_kV": [
+        8,
+        11,
+        14
+      ]
+    },
+    "rebuild_reaction_coefficients.m": {
+      "sha256": "096bada18e6add03764bcc2273f5c01926954ba45dabed0f11a6f1f5a7e347a0",
+      "dc_case_kV": [
+        8,
+        11,
+        14
+      ]
+    },
+    "write_reactor_json.m": {
+      "sha256": "9ca35b3401bfaa839ac84d14e32136877d9bf0c774e25ed596d26f3f83face83",
+      "dc_case_kV": [
+        8,
+        11,
+        14
+      ]
+    }
+  }
+}

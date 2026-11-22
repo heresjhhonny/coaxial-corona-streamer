@@ -1,0 +1,6 @@
+function P=fixed500_protocol_policy(G,original_qualified,original_self_sustained)
+% Pure policy, tested synthetically separately from physical evidence.
+P=struct('advance_allowed',logical(G.passed),'source_depleted_absorbing',logical(G.source_depleted_absorbing),...
+ 'qualified',logical(original_qualified),'usable_corona_background',logical(original_qualified && original_self_sustained && ~G.source_depleted_absorbing),...
+ 'no_reseeding',true,'qualification_was_not_overridden',true);
+end
