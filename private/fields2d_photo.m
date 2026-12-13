@@ -1,6 +1,6 @@
 function [Sph,info,components] = fields2d_photo(ctx,I)
 % I is already photon emission = 0.06*0.038*Si, in cm^-3 s^-1.
-% Full mode-dependent free-space Robin conditions; not an m=0 approximation.
+% Free-space Robin conditions for each angular mode.
 assert(isequal(size(I),[ctx.nr,ctx.nt]) && all(isfinite(I),'all') && all(I>=0,'all'));
 source=ctx.radial_weight_cm2.*fields2d_dct(ctx,I);
 Sph=zeros(ctx.nr,ctx.nt);minima=zeros(1,3);residual=zeros(1,3);
@@ -21,6 +21,4 @@ if nargout>1
         'minimum_total',min(Sph,[],'all'),'maximum_total',max(Sph,[],'all'), ...
         'negative_count',nnz(Sph<0),'bessel_order',ctx.options.photo_order);
 end
-% No clipping of negative values. Modal DtN + angular FV is an approximation
-% of the continuum exterior; localized-source positivity must be audited.
 end

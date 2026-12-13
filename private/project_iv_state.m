@@ -1,16 +1,13 @@
 function [yp,ledger,report]=project_iv_state(t,y,m,run,ledger)
-%PROJECT_IV_STATE User-authorized projection of actual accepted state.
-% Units: t us, density state n/nscale, charge ledger normalized and C/m.
-% Never changes physical boundary outflow y(end). The separate signed ledger
-% keeps Qgas + Qboundary - cumulativeProjectionCharge = original reference.
-% This is a numerical intervention, not a physical particle source.
+% Project negative densities and recompute the algebraic variables.
+% Charge invariant: Qgas + Qboundary - Qprojection.
 n=m.nr;y=y(:);
 assert(isnumeric(y) && isreal(y) && numel(y)==8*n+1 && all(isfinite(y)), ...
     'IVProjection:NonfiniteState','Full finite real state is required.');
 assert(isscalar(t) && isfinite(t) && t>=0,'IVProjection:InvalidTime','Invalid time.');
 assert(isstruct(ledger) && isfield(ledger,'initial_charge_invariant_normalized') && ...
     isscalar(ledger.initial_charge_invariant_normalized) && isfinite(ledger.initial_charge_invariant_normalized), ...
-    'IVProjection:InvalidLedger','Original global charge reference must be explicit.');
+    'IVProjection:InvalidLedger','Missing reference charge.');
 fields={'cumulative_projection_charge_normalized','cumulative_projection_charge_C_m','projection_calls','projection_events'};
 for j=1:numel(fields)
     key=fields{j};if ~isfield(ledger,key),ledger.(key)=0;end
@@ -34,7 +31,7 @@ assert(abs(ledger.cumulative_projection_charge_C_m-charge_factor*ledger.cumulati
 d=reshape(y(1:4*n),n,4);real_d=d*m.density_scale;
 assert(all(isfinite(real_d),'all'),'IVProjection:NonfiniteState','Density scaling overflow.');
 assert(all(real_d>=-100,'all'),'IVProjection:NegativeGuard', ...
-    'Original numerical guard: species density below -100 cm^-3; projection refused.');
+    'Density below -100 cm^-3.');
 minimum_before=min(real_d,[],1);negative_cells=sum(d<0,1);
 increment=max(-d,0);dp=d;dp(dp<0)=0;
 removed_per_m=2*pi*100*m.density_scale*sum(m.volume_cm2_per_rad.*increment,1);
@@ -51,7 +48,7 @@ assert(isscalar(V) && isfinite(V) && V>0,'IVProjection:InvalidVoltage','Invalid 
 vnorm=V/m.voltage_scale;charge=dp(:,2)-dp(:,1)-dp(:,3);
 rhs_phi=m.bc*vnorm+m.volume_cm2_per_rad*(m.e/m.eps0*m.density_scale/m.voltage_scale).*charge;
 phi=m.K\rhs_phi;E=radial_field(m,phi,vnorm);
-c=rebuild_reaction_coefficients(max(abs(E.cell),1e-12),m.A8_mode);
+c=air_coefficients(max(abs(E.cell),1e-12),m.A8_mode);
 photo_rhs=m.photo_yield*m.time_scale_s*c.alpha_cm1.*c.speed_e_cm_s.*dp(:,1);
 q=zeros(n,3);
 for j=1:3,q(:,j)=m.H{j}\(m.Apo22(j)*m.volume_cm2_per_rad.*photo_rhs);end

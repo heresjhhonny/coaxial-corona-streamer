@@ -1,17 +1,7 @@
 function out=integrate_projected_iv(m,run,y0,start_us,end_us,settings,options)
-% Fixed-DC DAE with USER-AUTHORIZED accepted-state negative-density projection.
-% RHS/Jacobian and physical boundary integral are unchanged. Projection is a
-% separate jump: stop after a real accepted step, project, then restart ode15s.
-% Every chunk has local time zero; reported time=chunk offset+solver local time.
-% pieces(k).sol has LOCAL x and internal coordinates; never interpolate across
-% a projection jump. In space_charge mode the potential component is u=phi-phiL.
-% on_state(t,y,meta)->logical stop sees initial_right, accepted_left,
-% projected_right and chunk_verified. The last is a verified nonnegative
-% endpoint notification at the same time/step, dt=0, not an accepted step.
-% max_steps_per_piece bounds ode15s' single-output dense-history buffer.
-% A history_buffer_boundary restarts at the verified full state without a
-% projection. BDF history is reinitialized; this is not a bitwise continuation.
-% Raw accepted states may be negative; side/is_negative distinguishes them.
+% Integrate the DC equations between successive density projections.
+% Time is in microseconds. Each ode15s segment has a local time origin.
+% A projection changes the state at fixed time and restarts the DAE.
 if nargin<7,options=struct();end
 o=defaults(options);n=m.nr;nv=8*n+1;
 assert(run.ramp_kV_us==0&&end_us>start_us,'Engine supports one fixed-voltage interval only.');
@@ -32,16 +22,14 @@ if ~valid_guard(y0)
     stop_reason='initial_state_numerical_guard';out=finish();return
 end
 if o.initial_projection_done
-    assert(all(y0(1:4*n)>=0),'An allegedly projected initial state is negative.');
+    assert(all(y0(1:4*n)>=0),'Negative density in the projected state.');
 else
     [last_y,ledger,initial_projection]=project_iv_state(start_us,y0,m,run,ledger);
     if any(y0(1:4*n)<0),append_event(start_us,y0,last_y,initial_projection,0,'initial_projection');end
 end
 last_internal_y=to_internal(last_y);coordinate_initial=to_physical(last_internal_y);
 initial_coordinate_roundoff=max(abs(coordinate_initial-last_y));last_y=coordinate_initial;
-% This option controls the initial entry only. True also applies to a new
-% voltage whose point-age is reset to zero. Genuine cold starts set false.
-% Every later projection/storage restart always receives a checked slope.
+% A continued state needs a consistent initial slope.
 if o.consistent_initialization
     try
         [last_internal_y,next_initial_slope,entry_report]=prepare_consistent_restart(start_us,last_internal_y,'checkpoint_entry');
@@ -65,9 +53,7 @@ while last_t<end_us
     offset=last_t;input_y=last_y;input_internal_y=last_internal_y;input_ledger=ledger;
     input_initial_slope=next_initial_slope;input_restart_report=next_restart_report;
     next_initial_slope=[];next_restart_report=[];
-    % Release the previous returned dense history before allocating another.
-    % keep_solver_pieces=true is an explicit diagnostic-only retention mode.
-    sol=[];piece=[];
+    % Release the previous dense solution before the next solve.
     callback_count=0;previous_tau=0;requested_tau=NaN;requested_y=[];
     callback_reason='';pending_after_projection='';last_callback=[];
     opts=odeset('RelTol',settings.RelTol,'AbsTol', ...
@@ -79,9 +65,7 @@ while last_t<end_us
         'MaxStep',settings.MaxStep_us,'InitialStep',min(1e-8,end_us-offset), ...
         'Refine',1,'OutputFcn',@accepted_callback,'Stats',o.solver_stats_display);
     if ~isempty(input_initial_slope)
-        % A verified consistent slope makes ode15s check M*yp=f directly,
-        % avoiding daeic12's unscaled condition-estimate heuristic. Neither
-        % the physical equations nor the native consistency gate is changed.
+        % Supply a consistent slope for M*yp = f.
         opts=odeset(opts,'InitialSlope',input_initial_slope);
     end
     lastwarn('');
@@ -89,8 +73,6 @@ while last_t<end_us
         sol=ode15s(@internal_rhs,[0,end_us-offset],input_internal_y,opts);
         [warning_message,warning_id]=lastwarn;
     catch err
-        % No returned solver object means no verified accepted endpoint to
-        % project. Preserve the complete chunk input and its ledger.
         last_y=input_y;last_internal_y=input_internal_y;last_t=offset;ledger=input_ledger;
         stats_complete=false;
         stop_reason='solver_exception';failure=struct('identifier',err.identifier, ...
@@ -100,7 +82,6 @@ while last_t<end_us
     end
     chunk_stats=sol.stats;actual_steps=chunk_stats.nsteps;actual_tau=sol.x(end);
     max_steps_in_returned_piece=max(max_steps_in_returned_piece,actual_steps);
-    % Include failed attempts even when the chunk returned zero accepted steps.
     names=fieldnames(totals);
     for j=1:numel(names),if isfield(sol.stats,names{j}),totals.(names{j})=totals.(names{j})+sol.stats.(names{j});end;end
     if actual_steps==0||numel(sol.x)<2||actual_tau<=0
@@ -145,18 +126,12 @@ while last_t<end_us
     if o.keep_solver_pieces
         piece.sol=sol;
     else
-        % Production streams accepted samples via on_state. Do not accumulate
-        % thousands of dense solver histories or full endpoint vectors here.
         piece.input_y=[];piece.raw_endpoint_y=[];
     end
     if isempty(pieces),pieces=piece;else,pieces(end+1)=piece;end %#ok<AGROW>
-    % sol has served its verification purpose. In production, no dense
-    % history or full endpoint vector is retained in the lightweight audit.
-    sol=[];piece=[];
+    sol=[]; piece=[];  % Release the dense history before the next segment.
     if ~callback_matches
-        % A callback/returned-mesh mismatch is not a committable prefix. Keep
-        % its raw piece as evidence, but roll back the public state/ledger and
-        % step counters atomically so a caller cannot checkpoint this chunk.
+        % Restore the segment input if the callback and returned mesh disagree.
         last_y=input_y;last_internal_y=input_internal_y;last_t=offset;ledger=input_ledger;
         for j=1:numel(names),if isfield(chunk_stats,names{j}),totals.(names{j})=totals.(names{j})-chunk_stats.(names{j});end;end
         stop_reason='accepted_endpoint_verification_failed';
@@ -178,7 +153,6 @@ while last_t<end_us
             'Projection violated state or physical-boundary invariants.');
         ledger=new_ledger;helper_right=right;last_internal_y=to_internal(right);right=to_physical(last_internal_y);
         P.coordinate_roundoff_physical_phi_max=max(abs(right(ip)-helper_right(ip)));
-        P.algebraic_diagnostic_state='Helper physical state before coordinate roundoff remapping; species and boundary integral are unchanged by remapping.';
         last_y=right;last_safe_y=right;last_safe_internal_y=last_internal_y;last_safe_t=last_t;
         append_event(last_t,left,right,P,ordinal,'accepted_endpoint_projection');
         external=notify_state(last_t,right,'projected_right',ordinal,0,false,last_internal_y);
@@ -200,8 +174,6 @@ while last_t<end_us
         last_safe_y=last_y;last_safe_internal_y=last_internal_y;last_safe_t=last_t;
     end
     if strcmp(callback_reason,'history_buffer_boundary')&&last_t<end_us
-        % Only artificial storage boundaries need this restart preparation.
-        % Accepted negative-state projection keeps its separate existing path.
         try
             [restart_z,next_initial_slope,restart_report]=prepare_consistent_restart(last_t,last_internal_y,'history_buffer');
         catch err
@@ -215,9 +187,6 @@ while last_t<end_us
         last_internal_y=restart_z;last_y=to_physical(restart_z);
         last_safe_y=last_y;last_safe_internal_y=last_internal_y;last_safe_t=last_t;
     end
-    % Only returned-mesh-verified, guard-valid, nonnegative right endpoints
-    % may be durably checkpointed by this notification. Projection has already
-    % updated its separate ledger; it did not alter the boundary accumulator.
     verified_external=notify_state(last_t,last_y,'chunk_verified',ordinal,0,false,last_internal_y);
     if verified_external&&isempty(pending_after_projection)&& ...
             ~any(strcmp(callback_reason,{'wall_resource_limit','step_resource_limit'}))
@@ -234,8 +203,6 @@ while last_t<end_us
         continue
     end
     if isempty(callback_reason)
-        % ode15s may return a genuine accepted prefix with a minimum-step
-        % warning. Keep it, but do not disguise it as a projection restart.
         stop_reason='solver_stopped_before_endpoint';break
     end
     if ~strcmp(callback_reason,'negative_accepted_state')
@@ -251,8 +218,7 @@ out=finish();
     function z=to_internal(y)
         z=y;
         if ~isempty(phi_laplace)
-            % Compute the small charge potential directly, never subtract two
-            % nearly equal physical potentials to construct this coordinate.
+            % Solve for the space-charge potential directly to avoid cancellation.
             charge=y(n+(1:n))-y(1:n)-y(2*n+(1:n));
             rho=m.volume_cm2_per_rad*(m.e/m.eps0*m.density_scale/m.voltage_scale).*charge;
             z(ip)=m.K\rho;
@@ -267,16 +233,12 @@ out=finish();
         if ~isempty(phi_laplace)
             charge=z(n+(1:n))-z(1:n)-z(2*n+(1:n));
             rho=m.volume_cm2_per_rad*(m.e/m.eps0*m.density_scale/m.voltage_scale).*charge;
-            % Algebraically identical Poisson constraint, with the fixed DC
-            % Laplace field removed before residual evaluation. Other rows
-            % are the original RHS, and dphi/du=I leaves the Jacobian intact.
+            % The space-charge formulation subtracts the fixed Laplacian field.
             f(ip)=(rho-m.K*z(ip))./full(diag(m.K));
         end
     end
     function [z,slope,R]=prepare_consistent_restart(t,z,kind)
-        % Fixed-voltage index-one tangent: differential rows have unit mass;
-        % algebraic tangent follows Jaa*ya' = -Jad*yd'. No state projection,
-        % no change to species, boundary outflow, or the projection ledger.
+        % The algebraic derivatives satisfy Jaa*ya' = -Jad*yd'.
         before_z=z;before_y=to_physical(z);before_ledger=ledger;
         id=[1:4*n,8*n+1];ia=4*n+1:8*n;mass_diag=full(diag(m.Mass));
         assert(all(mass_diag(id)~=0)&&all(mass_diag(ia)==0),'Unexpected mass partition.');
@@ -285,14 +247,13 @@ out=finish();
         native_limit_before=1e-3*settings.RelTol*max(norm(md),norm(f));
         reconstructed=false;
         if native_before>native_limit_before
-            % Reconstruct only algebraic unknowns when the native residual
-            % criterion is not already met by the returned accepted state.
+            % Recompute algebraic variables if the initial residual exceeds tolerance.
             charge=z(n+(1:n))-z(1:n)-z(2*n+(1:n));
             rho=m.volume_cm2_per_rad*(m.e/m.eps0*m.density_scale/m.voltage_scale).*charge;
             if isempty(phi_laplace),z(ip)=m.K\(m.bc*(run.V0/m.voltage_scale)+rho);
             else,z(ip)=m.K\rho;end
             physical=to_physical(z);E=radial_field(m,physical(ip),run.V0/m.voltage_scale);
-            c=rebuild_reaction_coefficients(max(abs(E.cell),1e-12),m.A8_mode);
+            c=air_coefficients(max(abs(E.cell),1e-12),m.A8_mode);
             photo_rhs=m.photo_yield*m.time_scale_s*c.alpha_cm1.*c.speed_e_cm_s.*z(1:n);
             q=zeros(n,3);
             for jj=1:3,q(:,jj)=m.H{jj}\(m.Apo22(jj)*m.volume_cm2_per_rad.*photo_rhs);end
@@ -314,7 +275,7 @@ out=finish();
         assert(isequal(z(id),before_z(id))&&isequal(ledger,before_ledger), ...
             'IVHistory:DifferentialStateChanged','History preparation changed physical species/boundary/ledger.');
         R=struct('time_us',t,'accepted_step_ordinal',NaN,'kind',kind,'passed',true, ...
-            'method','Original analytic J and mass partition: yd=f_diff; Jaa*ya=-Jad*yd.', ...
+            'method','yd=f_diff; Jaa*ya=-Jad*yd.', ...
             'native_ode15s_check','norm(M*slope-f) <= 1e-3*RelTol*max(norm(M*slope),norm(f))', ...
             'native_residual_before',native_before,'native_limit_before',native_limit_before, ...
             'native_residual_after',native_defect,'native_limit_after',native_limit, ...
@@ -328,15 +289,15 @@ out=finish();
     end
     function append_restart(R)
         if isempty(restart_initialization_reports),restart_initialization_reports=R;
-        else,restart_initialization_reports(end+1)=R;end %#ok<AGROW>
+        else,restart_initialization_reports(end+1)=R;end
         if strcmp(R.kind,'history_buffer')
             if isempty(history_restart_reports),history_restart_reports=R;
-            else,history_restart_reports(end+1)=R;end %#ok<AGROW>
+            else,history_restart_reports(end+1)=R;end
         end
     end
     function stop=accepted_callback(t,y,flag)
         stop=0;if ~isempty(flag),return;end
-        assert(numel(t)==1&&size(y,2)==1,'Refine=1 callback must represent one accepted state.');
+        assert(isscalar(t)&&size(y,2)==1,'Refine=1 callback must represent one accepted state.');
         tau=t(end);if tau<=0,return;end
         dt=tau-previous_tau;assert(dt>0,'Non-increasing accepted local time.');
         previous_tau=tau;callback_count=callback_count+1;
@@ -348,9 +309,13 @@ out=finish();
         else
             external=notify_state(physical_t,y,'accepted_left',ordinal+callback_count,dt,isneg,internal_y);
             pending='';
-            if external,pending='external_stop';
-            elseif toc(timer)>=o.wall_budget_s,pending='wall_resource_limit';
-            elseif ordinal+callback_count>=o.max_accepted_steps,pending='step_resource_limit';end
+            if external
+                pending='external_stop';
+            elseif toc(timer)>=o.wall_budget_s
+                pending='wall_resource_limit';
+            elseif ordinal+callback_count>=o.max_accepted_steps
+                pending='step_resource_limit';
+            end
             if isneg
                 callback_reason='negative_accepted_state';pending_after_projection=pending;stop=1;
             elseif ~isempty(pending),callback_reason=pending;stop=1;
@@ -398,10 +363,6 @@ out=finish();
             'history_restart_reports',history_restart_reports, ...
             'restart_initialization_reports',restart_initialization_reports, ...
             'wall_seconds',toc(timer),'failure',failure, ...
-            'time_semantics','Each piece uses local solver time; physical time = piece.offset_us + sol.x.', ...
-            'state_semantics','Projection is a separate accepted-time left/right jump, not a new accepted step.', ...
-            'coordinate_error_weights','Tolerance numbers are unchanged. In space_charge mode the potential relative-error weight refers to u, not phi; this changes and generally tightens its effective weight near the Laplace solution.', ...
-            'history_buffer_semantics','max_steps_per_piece bounds one returned ode15s dense history. A verified nonnegative endpoint restarts BDF at local time zero without projection; multistep history is reinitialized, so numerical trajectories can differ within their tested error envelope.', ...
             'settings',settings,'options',rmfield(o,'on_state'));
     end
 end
@@ -413,7 +374,7 @@ o=struct('projection_ledger',struct(),'on_state',[], ...
     'keep_solver_pieces',true,'keep_projection_states',false, ...
     'solver_stats_display','off','potential_coordinates','physical');
 names=fieldnames(options);
-for j=1:numel(names),assert(isfield(o,names{j}),'Unknown projected engine option: %s',names{j});o.(names{j})=options.(names{j});end
+for j=1:numel(names),assert(isfield(o,names{j}),'Unknown DC solver option: %s',names{j});o.(names{j})=options.(names{j});end
 assert(o.wall_budget_s>0&&o.max_accepted_steps>0&&o.max_pieces>0&&o.max_projection_events>0);
 assert(islogical(o.consistent_initialization)&&isscalar(o.consistent_initialization), ...
     'consistent_initialization must be one logical flag.');

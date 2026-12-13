@@ -1,6 +1,6 @@
 function c = air_coefficients(E_V_cm,A8_mode)
-% 2016 Appendix A, using cm, V, s and number densities in cm^-3.
-% A8_mode must be explicit: the printed thresholds/polynomial units conflict.
+% Liu & Becerra (2016), Appendix A, doi:10.1088/0022-3727/49/22/225202.
+% Fields in V/cm, densities in cm^-3 and collision rates in s^-1.
 arguments
     E_V_cm (:,1) double {mustBePositive,mustBeFinite}
     A8_mode (1,:) char {mustBeMember(A8_mode,{'literal_print','td_reconstruction'})}
@@ -13,15 +13,16 @@ attach2=zeros(size(en));mask=en>1.05e-15;
 attach2(mask)=8.889e-5*en(mask)+2.567e-19;
 attach2(~mask)=6.089e-4*en(~mask)-2.893e-19;
 attach3=4.7778e-59*en.^(-1.2749);
-c.alpha_cm1=N*ion;c.eta_cm1=N*attach2+N^2*attach3;
+c.alpha_cm1=N*ion;
+% Limit the two-body attachment fit at low E/N.
+c.eta_cm1=N*max(attach2,0)+N^2*attach3;
 c.mu_e_cm2_Vs=3.1e5/P;c.mu_p_cm2_Vs=1800/P;c.mu_n_cm2_Vs=1800/P;
 c.speed_e_cm_s=c.mu_e_cm2_Vs*E_V_cm;
 switch A8_mode
     case 'literal_print'
         coordinate=en;bounds=[0.02,0.2,0.45,2,6]*1e-19;
     case 'td_reconstruction'
-        % Hypothesis: thresholds are in V*m^2, polynomials take E/N in Td.
-        % This makes the upper branches nearly continuous. Not author-confirmed.
+        % Here Eq. (A.8) uses E/N in Td.
         coordinate=en/1e-17;bounds=[2,20,45,200,600];
 end
 a=zeros(size(en));

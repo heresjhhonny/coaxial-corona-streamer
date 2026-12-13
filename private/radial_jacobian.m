@@ -1,16 +1,11 @@
-function J=radial_jacobian_exact(t,y,m,run)
-% Jacobian of the UNMODIFIED radial_rhs, normalized variables and time in us.
-% Exact linear Poisson/Helmholtz/source blocks avoid cancellation in numjac.
-% Nonlinear reactions are differentiated on the original coefficient branch.
-% MUSCL/minmod uses an active-branch generalized derivative (symmetric at
-% equal nonzero slopes); no limiter, coefficient, residual, or state changes.
-% At coefficient discontinuities a classical derivative does not exist: the
-% derivative below is the original selected branch, not a smoothing.
+function J=radial_jacobian(t,y,m,run)
+% Jacobian of the normalized radial equations. At a limiter switch,
+% differentiate the active minmod branch and average equal slopes.
 n=m.nr; nv=8*n+1; d=reshape(y(1:4*n),n,4); phi=y(4*n+1:5*n);
 V=run.V0+run.ramp_kV_us*1000*max(t-run.ramp_start_us,0);
 E=radial_field(m,phi,V/m.voltage_scale);
 ea=max(abs(E.cell),1e-12);
-c=rebuild_reaction_coefficients(ea,m.A8_mode);
+c=air_coefficients(ea,m.A8_mode);
 [ki_E,ka_E,km_E]=rate_derivatives(ea,c,m.A8_mode);
 sgn=sign(E.cell).*(abs(E.cell)>1e-12);
 ki_E=ki_E.*sgn;ka_E=ka_E.*sgn;km_E=km_E.*sgn;
@@ -38,7 +33,7 @@ F(end,end)=m.voltage_scale/(m.r2_cm-m.r_cm(end));
 C=(F(1:n,:)+F(2:n+1,:))/2;
 J(1:4*n,4*n+1:5*n)=m.time_scale_s*[D(de.*(ki_E-ka_E)); ...
     D(de.*ki_E);D(de.*ka_E);D(de.*km_E)]*C;
-% Drift flux derivatives use exactly the original zero-inflow electrodes.
+% Drift flux derivatives at zero-inflow electrodes.
 rows=(1:n)';B=sparse([rows;rows],[rows;rows+1], ...
     [1./m.volume_cm2_per_rad;-1./m.volume_cm2_per_rad],n,n+1);
 W=spdiags(m.r_edges_cm,0,n+1,n+1);
@@ -108,8 +103,7 @@ end
 
 function [di,da,dm]=rate_derivatives(e,c,mode)
 % Derivatives of alpha*v_e, eta*v_e, alpha_m*v_e, per physical E [V/cm].
-% Constants/branches below intentionally mirror air_coefficients and its
-% nonnegative TWO-BODY attachment extension; all original thresholds retained.
+% The negative branch of two-body attachment has zero derivative.
 N=2.45e19;en=e/N;B=ones(size(e))*5.593e-15;B(en>1.5e-15)=7.248e-15;
 dalpha=c.alpha_cm1.*B./(en.^2*N);
 di=dalpha.*c.speed_e_cm_s+c.alpha_cm1*c.mu_e_cm2_Vs;
@@ -121,7 +115,7 @@ da=deta.*c.speed_e_cm_s+c.eta_cm1*c.mu_e_cm2_Vs;
 switch mode
     case 'td_reconstruction',x=en/1e-17;bound=[2,20,45,200,600];dx=1/(N*1e-17);
     case 'literal_print',x=en;bound=[.02,.2,.45,2,6]*1e-19;dx=1/N;
-    otherwise,error('Unsupported unchanged A8 mode: %s',mode);
+    otherwise,error('Unsupported A.8 mode: %s',mode);
 end
 p=zeros(size(e));
 i=x>bound(4)&x<=bound(5);p(i)=-9.56211e-21;

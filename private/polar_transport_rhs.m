@@ -6,7 +6,7 @@ function [rhs, boundary_integrated_flux, audit] = polar_transport_rhs(mesh, dens
 % or struct with Er/Etheta face arrays, each with three species planes.
 % rhs: cm^-3/s; boundary_integrated_flux: outward particles/(axial cm s).
 % Electrode inflow is zero; outflow is absorbing. Both theta cuts reflect.
-% MUSCL/minmod FV replaces POSS in this reconstruction; no diffusion here.
+% Finite-volume drift with a minmod limiter. Diffusion is omitted.
 if nargin<5, opts=struct(); end
 if ~isfield(opts,'order'), opts.order=2; end
 if ~isfield(opts,'minmod_beta'), opts.minmod_beta=1.5; end
@@ -99,7 +99,6 @@ if mesh.ntheta>2
         0.5*(g0(:,1:end-1)+g0(:,2:end)),opts.minmod_beta*g0(:,2:end));
 end
 % Bound all four extrapolated states between zero and twice the cell average.
-% This adds a positivity limiter; it is not post-step density clipping.
 dr=max(mesh.r_edges_cm(2:end)-r,r-mesh.r_edges_cm(1:end-1));
 dt=max(mesh.theta_edges_rad(2:end)-t,t-mesh.theta_edges_rad(1:end-1));
 ar=abs(sr).*dr; at=abs(st).*dt;

@@ -3,7 +3,7 @@ n=m.nr;d=reshape(y(1:4*n),n,4);phi=y(4*n+1:5*n);
 q=reshape(y(5*n+1:8*n),n,3);
 V=run.V0+run.ramp_kV_us*1000*max(t-run.ramp_start_us,0);
 E=radial_field(m,phi,V/m.voltage_scale);
-c=rebuild_reaction_coefficients(max(abs(E.cell),1e-12),m.A8_mode);
+c=air_coefficients(max(abs(E.cell),1e-12),m.A8_mode);
 [R,terms]=reaction_rhs(d*m.density_scale,c,sum(q,2)*m.density_scale/m.time_scale_s,zeros(n,1));
 [T,out]=radial_transport(m,d,E.face);
 dd=R*m.time_scale_s/m.density_scale+T;

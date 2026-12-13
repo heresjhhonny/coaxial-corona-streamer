@@ -5,7 +5,7 @@ nr=mesh.nr; nt=mesh.ntheta; ne=n(:,:,1); charge=n(:,:,2)-ne-n(:,:,3);
 voltage=cfg.V0_V+cfg.ramp_kV_us*1e9*t_s;
 [phi,Efaces,field_info]=fields2d_poisson(ctx,cfg.e_C/cfg.epsilon_F_cm*charge,voltage,0);
 Er=field_info.Er_cell; Et=field_info.Etheta_cell; E=sqrt(Er.^2+Et.^2);
-c=rebuild_reaction_coefficients(max(E(:),1e-12),cfg.A8_mode);
+c=air_coefficients(max(E(:),1e-12),cfg.A8_mode);
 assert(all(c.alpha_m_cm1>=0) && all(c.eta_cm1>=0),'Negative empirical reaction coefficient.');
 ion=reshape(c.alpha_cm1.*c.speed_e_cm_s,nr,nt).*ne;
 [photo,photo_info]=fields2d_photo(ctx,cfg.photo_yield*ion);
